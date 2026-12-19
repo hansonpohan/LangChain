@@ -1,603 +1,568 @@
-# LangChain RAG 系統
+﻿# 台灣金融行銷文宣法遵審查系統
 
-這是一個基於 LangChain 的檢索增強生成 (RAG) 系統，使用 Flask 作為後端 API，支援文檔上傳、文字處理和智能問答功能。
+基於 LangChain RAG 架構的智能法遵審查工具，專為台灣金融業行銷文宣合規性檢核設計。系統將金管會、投信投顧公會相關法規建立為向量知識庫，並透過 AI 自動識別文宣中的違規用語，提供具體的修改建議。
 
-## 功能特點
+## 核心功能
 
-- 🤖 **智能問答**: 基於上傳的文檔內容回答問題
-- 📄 **多格式文檔支援**: 支援 PDF 和 TXT 文件上傳
-- 📝 **文字直接上傳**: 支援直接貼上文字內容
-- 🔍 **智能文檔分割**: 自動或自定義文檔分割策略
-- 🎯 **向量檢索**: 使用 Pinecone 向量數據庫進行相似性搜索
-- 🧠 **精確回答**: 集成 Google Gemini 2.5 Flash 生成準確的回答
-- 🌐 **友好界面**: 現代化的 Web 前端界面
-- 📊 **系統監控**: 實時查看系統狀態和統計資訊
+| 功能                  | 說明                                                       |
+| --------------------- | ---------------------------------------------------------- |
+| 🔍 **行銷文宣掃描**   | 自動偵測保證獲利、零風險等違規用語，回傳風險等級與修改建議 |
+| 📄 **文件文字提取**   | 上傳 PDF/TXT 行銷文件，提取文字並立即比對法規資料庫        |
+| 📚 **法規知識庫管理** | 將法規文件向量化存入 Pinecone，支援持續擴充法規內容        |
+| 💬 **法規問答**       | 基於知識庫的 RAG 問答，快速查詢特定法規條文說明            |
+| 🔎 **法規語意搜尋**   | 輸入文宣關鍵字，搜尋最相關的法規依據與案例                 |
+| 📊 **系統監控**       | 即時查看向量資料庫狀態與各組件健康狀況                     |
+
+## 違規偵測範圍
+
+系統依據台灣金管會及投信投顧公會規範，偵測以下常見違規態樣：
+
+- **保證性用語**：保證獲利、保本、保息、穩賺不賠、保證年化 X%
+- **絕對化誤導用語**：零風險、絕對安全、百分之百賺錢、必然獲利
+- **績效誇大**：不當誇大歷史績效、暗示未來報酬與過去表現掛鉤
+- **風險揭露不足**：刻意淡化潛在損失、未揭露投資風險
 
 ## 技術架構
 
-### 後端技術棧
+```
+行銷文宣輸入
+     │
+     ▼
+┌─────────────────────────────────────────┐
+│           Flask API (routes.py)          │
+│  /scan  /extract-text  /upload  /query  │
+└────────────────┬────────────────────────┘
+                 │
+     ┌───────────┴───────────┐
+     ▼                       ▼
+┌─────────────┐       ┌─────────────────┐
+│  Pinecone   │◄──────│ LangChainRAG    │
+│ 向量資料庫  │       │ System          │
+│ (法規知識庫)│       │ (rag_system.py) │
+└─────────────┘       └────────┬────────┘
+                               │
+                        ┌──────▼──────┐
+                        │ OpenAI      │
+                        │ LLM         │
+                        │ + Embedding │
+                        └─────────────┘
+```
 
-- **LangChain**: 核心 RAG 框架
-- **Flask**: Web 框架和 API 服務
-- **Pinecone**: 向量數據庫 (1024 維)
-- **Google Gemini 2.5 Flash**: 大語言模型
-- **HuggingFace Embeddings**: sentence-transformers/all-roberta-large-v1
-- **PyPDF2 & pdfplumber**: PDF 文件處理
-- **RecursiveCharacterTextSplitter**: 智能文檔分割
+### 技術棧
 
-### 前端技術棧
-
-- **HTML5**: 結構
-- **CSS3**: 樣式和動畫
-- **JavaScript**: 交互邏輯
-- **Fetch API**: HTTP 請求
+| 層級       | 技術                        | 用途                 |
+| ---------- | --------------------------- | -------------------- |
+| Web 框架   | Flask + Blueprint           | API 服務與路由管理   |
+| RAG 框架   | LangChain                   | 檢索增強生成核心     |
+| 向量資料庫 | Pinecone (1536 維)          | 法規知識庫儲存與檢索 |
+| 嵌入模型   | OpenAI text-embedding-3-small | 文本向量化 (1536 維) |
+| 語言模型   | OpenAI（預設 gpt-5.4-mini） | 違規分析與建議生成   |
+| 資料爬蟲   | requests                    | 金管會裁罰案件自動匯入 |
+| PDF 解析   | pdfplumber + PyPDF2         | 文件文字提取         |
+| 前端       | HTML5 / CSS3 / JavaScript   | 操作介面             |
 
 ## 系統要求
 
-- **Python 版本**: 3.11.9 或更高版本
-- **作業系統**: Windows 10/11, macOS, Linux
+- **Python**: 3.11.9 或以上
+- **作業系統**: Windows 10/11、macOS、Linux
 - **記憶體**: 建議 4GB 以上
-- **磁盤空間**: 2GB 以上可用空間
+- **網路**: 需連接 Google AI 及 Pinecone 雲端服務
 
 ## 安裝步驟
 
 ### 1. 確認 Python 版本
 
-確保您的系統安裝了 Python 3.11.9：
-
 ```bash
 python --version
-# 應該顯示: Python 3.11.9 或更高版本
+# 應顯示: Python 3.11.x
 ```
 
-如果沒有安裝 Python 3.11.9，請從 [Python 官網](https://www.python.org/downloads/) 下載安裝。
-
-### 2. 下載/克隆項目
+### 2. 取得專案
 
 ```bash
 git clone <repository-url>
 cd LangChain
 ```
 
-### 3. 創建虛擬環境 (建議)
+### 3. 建立虛擬環境
 
 ```bash
 # Windows
 python -m venv langchainenv
 langchainenv\Scripts\activate
 
-# macOS/Linux
+# macOS / Linux
 python -m venv langchainenv
 source langchainenv/bin/activate
 ```
 
-### 4. 安裝 Python 依賴
+### 4. 安裝依賴套件
 
 ```bash
-pip install -r requirements.txt
+pip install -r documents/requirements.txt
 ```
 
-### 5. 配置環境變量
+### 5. 設定環境變數
 
-創建 `.env` 文件並填入您的 API 金鑰：
+建立 `.env` 文件：
 
 ```env
 PINECONE_API_KEY=您的Pinecone_API金鑰
-GEMINI_API_KEY=您的Google_Gemini_API金鑰
 PINECONE_ENV=us-east-1
-PINECONE_INDEX_NAME=langchain-rag-demo
+PINECONE_INDEX_NAME=langchain-rag-openai
+OPENAI_API_KEY=您的OpenAI_API金鑰
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIMENSION=1536
+LLM_MODEL=gpt-5.4-mini
+LLM_REASONING_EFFORT=low
 ```
 
 ### 6. 啟動應用
-
-#### 方式一：使用 PowerShell 腳本 (Windows)
-
-```powershell
-.\start.ps1
-```
-
-#### 方式二：使用 Python 啟動腳本
-
-```bash
-python run.py
-```
-
-#### 方式三：直接啟動主應用
 
 ```bash
 python app.py
 ```
 
-### 7. 打開前端界面
+### 7. 開啟介面
 
-啟動後訪問：
+瀏覽器開啟：`http://localhost:5001`
 
-- 瀏覽器打開：`http://localhost:5001`
-- 或直接打開 `frontend.html` 文件
+---
 
-## 使用指南
+## 使用流程
 
-### 1. 文檔上傳
+### 第一步：建立法規知識庫
 
-#### 文件上傳方式
-
-1. 切換到「文檔上傳」標籤
-2. 選擇「文件上傳」選項
-3. 點擊「選擇文件」按鈕 (支援 PDF, TXT)
-4. 填入文檔 ID（唯一標識符）
-5. 填入來源描述（可選）
-6. 調整分割策略（可選，系統會自動推薦）
-7. 點擊「上傳文檔」
-
-#### 文字上傳方式
+將 `regulations/` 資料夾中的法規文件上傳至 Pinecone 向量資料庫：
 
 1. 切換到「文檔上傳」標籤
-2. 選擇「文字上傳」選項
-3. 填入文檔 ID
-4. 貼入文檔內容
-5. 填入來源描述（可選）
-6. 調整分割策略（可選）
-7. 點擊「上傳文檔」
+2. 選擇「文件上傳」
+3. 依序上傳 `regulations/` 內的所有 `.txt` 檔案
+4. 建議設定 `source` 為文件名稱，方便後續追蹤引用來源
 
-### 2. 智能問答
+**已提供的法規文件：**
 
-1. 切換到「智能問答」標籤
-2. 輸入您的問題
-3. 點擊「提交查詢」
-4. 查看 AI 回答和相關的上下文信息
-5. 查看來源文檔數量
+| 檔案名稱                            | 說明                 |
+| ----------------------------------- | -------------------- |
+| `taiwan_fund_regulations_01.txt`    | 台灣基金相關法規條文 |
+| `marketing_violations_redlines.txt` | 行銷文宣違規紅線清單 |
+| `investment_risk_disclosure.txt`    | 投資風險揭露規範     |
+| `sample_case_illegal_marketing.txt` | 違規行銷文宣案例     |
+| `sample_case_legal_marketing.txt`   | 合規行銷文宣範例     |
 
-### 3. 文檔搜索
+**自動匯入金管會裁罰案件：**
 
-1. 切換到「文檔搜索」標籤
-2. 輸入搜索關鍵字
-3. 設定返回結果數量 (預設 5)
-4. 點擊「搜索文檔」
-5. 查看相似文檔和相似度分數
+`module/fsc_crawler.py` 會抓取[金管會裁罰案件](https://www.fsc.gov.tw/ch/home.jsp?id=131&parentpath=0,2&mcustomize=multimessages_list.jsp)的全部裁處書，切塊後寫入同一個 Pinecone 索引（於專案根目錄執行）：
 
-### 4. 系統監控
+```bash
+python -m module.fsc_crawler --dry-run   # 只抓取與切塊，不寫入
+python -m module.fsc_crawler             # 寫入 Pinecone（增量，只處理新案件）
+python -m module.fsc_crawler --force     # 全部重新寫入
+```
 
-1. 切換到「系統狀態」標籤
-2. 點擊「檢查系統狀態」
-3. 查看各組件運行狀態和統計信息
-4. 監控 Pinecone 索引狀態
+- 每塊 1000 字、重疊 200 字，每塊開頭附上案件標題、發文日期與資料來源，metadata 含 `category=金管會裁罰案件`、`date`、`unit`、`source`（原文網址）
+- 向量 ID 固定為 `fsc-penalty-{dataserno}-{序號}`，重跑不會重複；每個案件寫入成功後，會刪除該案件不在本次切塊中的舊向量（例如 `--force` 重寫時內文變短）
+- 抓到的原文快取在 `data/fsc_penalties.jsonl`，已入庫清單在 `data/fsc_penalties_ingested.json`
+- 以檔案鎖（`data/fsc_crawler.lock`）防止多個實例同時寫入
+- 每日自動更新：Windows 工作排程器的 `FSC_Penalty_Sync` 工作每天 08:00 執行 `fsc_sync.bat`，日誌寫入 `data/fsc_crawler.log`（若當時關機，開機後會補跑）
 
-### 5. 分割策略推薦
+### 第二步：掃描行銷文宣
 
-1. 在上傳文檔前，可以使用「獲取分割建議」功能
-2. 系統會根據文本長度自動推薦最佳分割參數
-3. 支援自定義 chunk_size 和 chunk_overlap 參數
+**方式一：直接貼入文字**
 
-## API 接口
+1. 切換到「合規掃描」標籤
+2. 將待審查的行銷文宣貼入文字框
+3. 點擊「掃描文宣」
+4. 查看風險等級、違規用語清單與修改建議
+
+**方式二：上傳文件**
+
+1. 切換到「文件提取」標籤
+2. 上傳 PDF 或 TXT 格式的行銷文件
+3. 系統自動提取文字並比對法規資料庫
+4. 查看比對結果後，可複製文字至掃描功能進行完整審查
+
+### 第三步：查閱法規依據
+
+- 使用「法規問答」功能，以自然語言詢問特定法規條文
+- 使用「語意搜尋」功能，輸入文宣段落找出最相關的法規依據
+
+---
+
+## API 文件
 
 ### GET /health
 
-健康檢查，返回系統狀態
+健康檢查，返回系統各組件狀態。
 
-**回應範例:**
+**回應範例：**
 
 ```json
 {
   "status": "healthy",
   "components": {
-    "embedding_model": "sentence-transformers/all-roberta-large-v1",
+    "embedding_model": "text-embedding-3-small",
     "vector_store": "Pinecone",
-    "llm": "Gemini-2.5-Flash",
+    "llm": "gpt-5.4-mini",
     "qa_chain": "RetrievalQA"
   },
   "pinecone_stats": {
-    "total_vector_count": 150,
-    "dimension": 1024
+    "total_vector_count": 1137,
+    "dimension": 1536
   }
 }
 ```
 
-### POST /query
+---
 
-智能問答查詢
+### POST /scan
 
-**請求格式:**
+**核心功能**：掃描行銷文宣合規性。系統從 Pinecone 檢索相關法規後，交由 LLM 分析並回傳結構化審查結果。
+
+**請求格式：**
 
 ```json
 {
-  "query": "您的問題"
+  "text": "待審查的行銷文宣內容",
+  "k": 4
 }
 ```
 
-**回應格式:**
+| 欄位   | 類型    | 必填 | 說明                 |
+| ------ | ------- | ---- | -------------------- |
+| `text` | string  | ✓    | 行銷文宣全文         |
+| `k`    | integer | ✗    | 參考法規筆數，預設 4 |
+
+**回應格式：**
 
 ```json
 {
   "success": true,
-  "response": "AI 回答內容",
-  "context": "相關上下文資訊",
-  "source_documents_count": 3
-}
-```
-
-### POST /upload
-
-上傳文檔 (支援文字和文件)
-
-#### 文字上傳
-
-**請求格式:**
-
-```json
-{
-  "id": "文檔ID",
-  "text": "文檔內容",
-  "source": "文檔來源",
-  "chunk_size": 1000,
-  "chunk_overlap": 200
-}
-```
-
-#### 文件上傳 (Multipart Form)
-
-**表單欄位:**
-
-- `file`: 文件 (PDF/TXT)
-- `doc_id`: 文檔 ID
-- `source`: 來源描述
-- `chunk_size`: 分割大小 (可選)
-- `chunk_overlap`: 重疊大小 (可選)
-
-**回應格式:**
-
-```json
-{
-  "success": true,
-  "message": "文件已成功上傳...",
-  "doc_id": "文檔ID",
-  "content_length": 5000,
-  "chunk_count": 5,
-  "chunking_strategy": {
-    "chunk_size": 1000,
-    "chunk_overlap": 200
-  }
-}
-```
-
-### POST /search
-
-搜索相似文檔
-
-**請求格式:**
-
-```json
-{
-  "query": "搜索查詢",
-  "k": 5
-}
-```
-
-**回應格式:**
-
-```json
-{
-  "success": true,
-  "query": "搜索查詢",
-  "results": [
+  "risk_level": "high",
+  "violations": [
     {
-      "content": "文檔內容片段",
-      "metadata": {
-        "source": "來源",
-        "doc_id": "文檔ID"
-      },
-      "score": 0.85
+      "phrase": "保證年化報酬 10%",
+      "reason": "違反禁止保證獲利規定，屬明確承諾具體報酬率",
+      "suggestion": "建議修改為「過去一年平均年化報酬約 10%，惟過去績效不代表未來獲利保證」"
+    }
+  ],
+  "overall_suggestion": "文宣中多處出現保證性用語，建議全面改以客觀陳述方式呈現，並加註風險警語。",
+  "referenced_laws_count": 3,
+  "referenced_laws": [
+    {
+      "filename": "marketing_violations_redlines.txt",
+      "score": 0.9231,
+      "content_preview": "禁止使用保證、確保、零風險等..."
     }
   ]
 }
 ```
 
-### POST /chunking-strategy
+**`risk_level` 說明：**
 
-獲取文檔分割策略建議
+| 等級     | 說明                                     |
+| -------- | ---------------------------------------- |
+| `high`   | 出現明確保證獲利、保本、零風險等嚴重違規 |
+| `medium` | 出現誇大、暗示性或易引人誤解的用語       |
+| `low`    | 無明顯違規，提供一般性法遵提醒           |
 
-**請求格式:**
+---
 
-```json
-{
-  "text": "要分析的文本內容"
-}
-```
+### POST /extract-text
 
-**回應格式:**
+從上傳的 PDF/TXT 文件提取文字，並立即與 Pinecone 法規資料庫進行向量比對。
+
+**請求格式（Multipart Form）：**
+
+| 欄位   | 類型    | 必填 | 說明                 |
+| ------ | ------- | ---- | -------------------- |
+| `file` | file    | ✓    | PDF 或 TXT 文件      |
+| `k`    | integer | ✗    | 比對法規筆數，預設 5 |
+
+**回應格式：**
 
 ```json
 {
   "success": true,
-  "strategy": {
-    "chunk_size": 1000,
-    "chunk_overlap": 200
-  },
-  "text_analysis": {
-    "length": 5000,
-    "lines": 50,
-    "words": 800,
-    "characters": 5000
-  }
+  "filename": "marketing_brochure.pdf",
+  "text": "提取出的文宣純文字...",
+  "content_length": 1250,
+  "referenced_laws_count": 5,
+  "referenced_laws": [
+    {
+      "filename": "taiwan_fund_regulations_01.txt",
+      "score": 0.8812,
+      "content": "相關法規條文內容..."
+    }
+  ]
 }
 ```
 
+---
+
+### POST /upload
+
+將法規文件或文字內容上傳至 Pinecone 向量資料庫。
+
+#### 文字上傳
+
+```json
+{
+  "id": "law-001",
+  "text": "法規條文內容...",
+  "source": "taiwan_fund_regulations_01.txt",
+  "chunk_size": 1000,
+  "chunk_overlap": 200
+}
+```
+
+#### 文件上傳（Multipart Form）
+
+| 欄位            | 說明                           |
+| --------------- | ------------------------------ |
+| `file`          | PDF 或 TXT 文件                |
+| `doc_id`        | 文件唯一識別碼                 |
+| `source`        | 來源描述（建議填入法規名稱）   |
+| `chunk_size`    | 分割大小（可選，系統自動推薦） |
+| `chunk_overlap` | 重疊大小（可選）               |
+
+---
+
+### POST /query
+
+以自然語言查詢法規知識庫，獲得 RAG 增強的詳細解答。
+
+```json
+{ "query": "基金廣告中可以使用哪些績效表達方式？" }
+```
+
+---
+
+### POST /search
+
+語意搜尋法規知識庫，找出與輸入內容最相關的法規片段。
+
+```json
+{
+  "query": "保證獲利 年化報酬",
+  "k": 5
+}
+```
+
+---
+
+### POST /chunking-strategy
+
+根據文本長度取得建議的分割參數。
+
+```json
+{ "text": "要分析的文本..." }
+```
+
+---
+
 ## 配置說明
 
-### 環境變量
+### 環境變數
 
-| 變量名                | 說明                   | 預設值             | 必需 |
-| --------------------- | ---------------------- | ------------------ | ---- |
-| `PINECONE_API_KEY`    | Pinecone API 金鑰      | -                  | ✓    |
-| `GEMINI_API_KEY`      | Google Gemini API 金鑰 | -                  | ✓    |
-| `PINECONE_ENV`        | Pinecone 環境          | us-east-1          | ✗    |
-| `PINECONE_INDEX_NAME` | 索引名稱               | langchain-rag-demo | ✗    |
+| 變數名                | 說明                   | 預設值               | 必需 |
+| --------------------- | ---------------------- | -------------------- | ---- |
+| `PINECONE_API_KEY`    | Pinecone API 金鑰      | -                    | ✓    |
+| `OPENAI_API_KEY`      | OpenAI API 金鑰（Embedding 與 LLM） | -       | ✓    |
+| `PINECONE_ENV`        | Pinecone 區域          | `us-east-1`          | ✗    |
+| `PINECONE_INDEX_NAME` | 向量索引名稱           | `langchain-rag-openai` | ✗  |
+| `EMBEDDING_MODEL`     | OpenAI Embedding 模型  | `text-embedding-3-small` | ✗ |
+| `EMBEDDING_DIMENSION` | Embedding 維度（須與索引維度一致） | `1536`   | ✗    |
+| `LLM_MODEL`           | OpenAI 模型名稱        | `gpt-5.4-mini`       | ✗    |
+| `LLM_REASONING_EFFORT`| 推理深度（非推理模型請留空） | `low`          | ✗    |
 
-### 模型配置
-
-- **嵌入模型**: sentence-transformers/all-roberta-large-v1 (1024 維)
-- **LLM**: Google Gemini 2.5 Flash
-- **向量相似度**: Cosine 相似度
-- **分割器**: RecursiveCharacterTextSplitter
-- **檢索器**: 相似性搜索 (k=3)
+> 更換 Embedding 模型或維度時，舊向量無法沿用：請在 `.env` 改用新的 `PINECONE_INDEX_NAME`，再執行 `python -m module.migrate_index --source <舊索引>`，以新模型重新向量化舊索引中的所有資料（保留原 ID 與 metadata，舊索引不會被修改）。
 
 ### 文檔分割策略
 
-系統會根據文檔長度自動選擇分割策略：
-
-| 文檔長度    | Chunk Size | Chunk Overlap | 適用情境 |
-| ----------- | ---------- | ------------- | -------- |
-| < 2,000 字  | 500        | 50            | 短文檔   |
-| < 10,000 字 | 1,000      | 200           | 中等文檔 |
-| < 50,000 字 | 1,500      | 300           | 長文檔   |
-| ≥ 50,000 字 | 2,000      | 400           | 超長文檔 |
-
-### 支援文件格式
-
-- **PDF**: 使用 pdfplumber (優先) 和 PyPDF2 (備用)
-- **TXT**: UTF-8 編碼文字文件
-- **直接文字**: 透過 API 直接上傳文字內容
+| 文本長度    | Chunk Size | Chunk Overlap | 適用情境     |
+| ----------- | ---------- | ------------- | ------------ |
+| < 2,000 字  | 500        | 50            | 短篇文宣     |
+| < 10,000 字 | 1,000      | 200           | 一般法規條文 |
+| < 50,000 字 | 1,500      | 300           | 長篇法規文件 |
+| ≥ 50,000 字 | 2,000      | 400           | 完整法規手冊 |
 
 ### Flask 配置
 
-- **Host**: 0.0.0.0 (接受所有連接)
 - **Port**: 5001
-- **Debug**: True (開發模式)
 - **最大文件大小**: 16MB
-- **上傳文件夾**: uploads/
+- **支援格式**: PDF、TXT
+- **上傳暫存**: `uploads/`（處理完成後自動刪除）
+
+---
 
 ## 項目結構
 
 ```
-LangChain/
-├── app.py                  # 主要 Flask 應用程序
-├── frontend.html           # Web 前端界面
-├── requirements.txt        # Python 依賴列表
-├── README.md              # 項目說明文檔
-├── run.py                 # 啟動腳本
-├── start.ps1              # PowerShell 啟動腳本
-├── test_document.txt      # 測試文檔
-├── .env                   # 環境變量配置 (需自行創建)
-├── uploads/               # 上傳文件臨時存儲
-├── langchainenv/          # Python 虛擬環境
-└── __pycache__/           # Python 編譯緩存
+LangChain-local/
+├── app.py                  # Flask 入口點（初始化、Blueprint 註冊）
+├── module/
+│   ├── config.py           # 環境變數與常數集中管理
+│   ├── rag_system.py       # LangChainRAGSystem 核心類別與單例
+│   ├── routes.py           # Flask Blueprint（所有 API 路由）
+│   ├── fsc_crawler.py      # 金管會裁罰案件爬蟲 + 向量化入庫
+│   └── migrate_index.py    # 更換 Embedding 模型時的索引搬移工具
+├── fsc_sync.bat            # 每日排程執行的裁罰案件同步腳本
+├── frontend.html           # Web 操作介面
+├── documents/              # 參考文件（含 requirements.txt）
+├── data/                   # 爬蟲快取與日誌（自動建立，不納入 git）
+├── README.md               # 本說明文件
+├── .env                    # API 金鑰配置（需自行建立）
+├── regulations/            # 內建法規文件資料夾
+│   ├── taiwan_fund_regulations_01.txt
+│   ├── marketing_violations_redlines.txt
+│   ├── investment_risk_disclosure.txt
+│   ├── sample_case_illegal_marketing.txt
+│   └── sample_case_legal_marketing.txt
+├── uploads/                # 文件上傳暫存（自動建立）
+├── langchainenv/           # Python 虛擬環境
+└── __pycache__/            # Python 編譯快取
 ```
-
-## 核心組件說明
-
-### LangChainRAGSystem 類
-
-核心 RAG 系統實現，包含以下主要方法：
-
-- `initialize_components()`: 初始化所有 LangChain 組件
-- `add_documents()`: 添加文檔到向量存儲
-- `process_file()`: 處理 PDF/TXT 文件
-- `query()`: 執行問答查詢
-- `search_documents()`: 搜索相似文檔
-- `get_chunking_strategy_recommendation()`: 推薦分割策略
-
-### 主要特色功能
-
-1. **智能文檔分割**: 根據內容長度自動選擇最佳分割策略
-2. **多格式支援**: PDF 和 TXT 文件自動處理
-3. **錯誤恢復**: PDF 處理失敗時自動切換備用解析器
-4. **自定義提示**: 針對繁體中文優化的問答提示模板
-5. **來源追蹤**: 保留文檔來源和元數據信息
-6. **即時統計**: 實時監控向量數據庫狀態
-
-## 故障排除
-
-### 1. 依賴安裝問題
-
-```bash
-# 升級 pip
-pip install --upgrade pip
-
-# 清除緩存重新安裝
-pip cache purge
-pip install -r requirements.txt --no-cache-dir
-
-# Windows 用戶如果遇到編譯問題
-pip install --only-binary=all -r requirements.txt
-```
-
-### 2. API 金鑰問題
-
-- 確保 `.env` 文件存在且格式正確
-- 檢查 API 金鑰是否有效且未過期
-- 確認 API 配額是否充足
-- Pinecone 金鑰格式：`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
-- Gemini 金鑰格式：`AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX`
-
-### 3. 向量數據庫連接問題
-
-- 檢查 Pinecone API 金鑰和環境設定
-- 確認網絡連接正常
-- 查看 Pinecone 服務狀態：https://status.pinecone.io/
-- 檢查 Pinecone 索引是否正確創建
-
-### 4. 模型載入問題
-
-- 確保有足夠的磁盤空間 (>2GB)
-- 檢查網絡連接（首次下載模型需要穩定網絡）
-- 如果下載緩慢，可考慮使用 Hugging Face 鏡像
-
-### 5. PDF 處理問題
-
-- 確保 PDF 文件沒有密碼保護
-- 檢查 PDF 文件是否包含可提取的文字 (非純圖片)
-- 對於複雜 PDF，系統會自動切換解析器
-
-### 6. 記憶體問題
-
-- 大型文檔可能需要較多記憶體
-- 考慮調整 chunk_size 參數減少記憶體使用
-- 在低記憶體環境下，可以一次處理較少文檔
-
-### 7. 端口佔用問題
-
-```bash
-# Windows 查看端口佔用
-netstat -ano | findstr :5001
-
-# 殺死佔用進程 (替換 PID)
-taskkill /F /PID <PID>
-```
-
-### 8. 虛擬環境問題
-
-```bash
-# 重新創建虛擬環境
-deactivate
-rmdir /s langchainenv
-python -m venv langchainenv
-langchainenv\Scripts\activate
-pip install -r requirements.txt
-```
-
-## 效能優化建議
-
-### 1. 文檔分割優化
-
-- 短文檔 (<2000 字): 使用較小的 chunk_size (500)
-- 長文檔 (>10000 字): 使用較大的 chunk_size (1500+)
-- 技術文檔: 增加 chunk_overlap 確保上下文連貫性
-
-### 2. 檢索優化
-
-- 調整檢索數量 (k) 根據需求平衡精度和速度
-- 對於特定領域，可以考慮使用領域特定的嵌入模型
-
-### 3. 系統資源
-
-- 生產環境建議使用 GPU 加速嵌入計算
-- 考慮使用快取機制減少重複計算
-- 對於高併發場景，考慮使用負載平衡
-
-## 開發指南
-
-### 添加新功能
-
-1. 在 `LangChainRAGSystem` 類中添加新方法
-2. 在 Flask 路由中創建對應 API 端點
-3. 在前端 `frontend.html` 中添加相應的界面和邏輯
-4. 更新 API 文檔和使用說明
-
-### 自定義嵌入模型
-
-修改 `LangChainRAGSystem.initialize_components()` 中的嵌入模型：
-
-```python
-self.embeddings = HuggingFaceEmbeddings(
-    model_name="your-preferred-model",  # 例如: "sentence-transformers/all-MiniLM-L6-v2"
-    model_kwargs={'device': 'cpu'}
-)
-```
-
-### 自定義提示模板
-
-在 `initialize_components()` 方法中修改 `custom_prompt` 變量來自定義 AI 回答風格。
-
-### 添加新的文件格式支援
-
-在 `process_file()` 方法中添加新的文件處理邏輯：
-
-```python
-elif file_extension == '.docx':
-    # 添加 DOCX 處理邏輯
-    pass
-```
-
-## 版本歷史
-
-### v1.0.0 (當前版本)
-
-- ✅ 完整的 LangChain RAG 系統實現
-- ✅ 支援 PDF 和 TXT 文件上傳
-- ✅ 智能文檔分割策略
-- ✅ Google Gemini 2.5 Flash 集成
-- ✅ Pinecone 向量數據庫支援
-- ✅ 現代化 Web 前端界面
-- ✅ 完整的 API 文檔和錯誤處理
-
-### 規劃中的功能
-
-- 🔄 支援更多文件格式 (DOCX, XLSX)
-- 🔄 批量文檔上傳
-- 🔄 文檔管理和刪除功能
-- 🔄 對話歷史記錄
-- 🔄 多語言支援
-- 🔄 用戶身份驗證
-- 🔄 API 限流和快取
-
-## 貢獻指南
-
-歡迎貢獻代碼！請遵循以下步驟：
-
-1. Fork 本項目
-2. 創建特性分支 (`git checkout -b feature/amazing-feature`)
-3. 提交更改 (`git commit -m 'Add some amazing feature'`)
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 打開 Pull Request
-
-### 開發規範
-
-- 代碼註釋使用繁體中文
-- 遵循 PEP 8 Python 編碼規範
-- 添加適當的錯誤處理和日誌記錄
-- 更新相應的文檔和測試
-
-## 許可證
-
-本項目採用 MIT 許可證 - 查看 [LICENSE](LICENSE) 文件了解詳情。
-
-## 聯繫方式
-
-如有問題或建議，請：
-
-- 創建 GitHub Issue
-- 發送郵件至維護者
-- 參與項目討論
-
-## 致謝
-
-感謝以下開源項目：
-
-- [LangChain](https://github.com/langchain-ai/langchain) - 核心 RAG 框架
-- [Pinecone](https://www.pinecone.io/) - 向量數據庫服務
-- [Google Generative AI](https://ai.google.dev/) - 大語言模型
-- [Sentence Transformers](https://www.sbert.net/) - 文本嵌入模型
-- [Flask](https://flask.palletsprojects.com/) - Web 框架
 
 ---
 
-**⚠️ 重要提示**:
+## 核心模組說明
 
-- 請妥善保管您的 API 金鑰，不要將其提交到版本控制系統中
-- 生產環境使用前請充分測試所有功能
-- 建議定期備份重要的向量數據
+### `config.py`
 
-**📖 更多資源**:
+集中管理所有環境變數與常數，修改部署設定只需編輯此檔案。
 
-- [LangChain 官方文檔](https://python.langchain.com/)
-- [Pinecone 文檔](https://docs.pinecone.io/)
-- [Google AI 文檔](https://ai.google.dev/docs)
+### `rag_system.py`
+
+`LangChainRAGSystem` 類別，包含：
+
+| 方法                                     | 說明                                                   |
+| ---------------------------------------- | ------------------------------------------------------ |
+| `initialize_components()`                | 初始化 OpenAI Embedding、LLM、Pinecone、RetrievalQA 鏈（檢索 k=5） |
+| `add_documents()`                        | 將文件向量化並存入 Pinecone（含智能分割策略）          |
+| `process_file()`                         | 提取 PDF/TXT 文字內容                                  |
+| `query()`                                | 執行 RAG 問答查詢                                      |
+| `search_documents()`                     | 向量相似度搜尋                                         |
+| `get_chunking_strategy_recommendation()` | 根據文本長度推薦最佳分割參數                           |
+
+### `routes.py`
+
+Flask Blueprint，包含所有 API 端點：
+
+| 端點                 | 方法 | 功能                           |
+| -------------------- | ---- | ------------------------------ |
+| `/scan`              | POST | 行銷文宣合規性掃描（核心功能） |
+| `/extract-text`      | POST | 文件文字提取與法規比對         |
+| `/upload`            | POST | 文件/文字上傳至知識庫          |
+| `/query`             | POST | RAG 法規問答                   |
+| `/search`            | POST | 法規語意搜尋                   |
+| `/chunking-strategy` | POST | 分割策略建議                   |
+| `/health`            | GET  | 系統健康檢查                   |
+
+### `app.py`
+
+精簡入口點，負責建立 Flask app、設定上傳資料夾、註冊 Blueprint 並啟動伺服器。
+
+---
+
+## 故障排除
+
+### 套件安裝問題
+
+```bash
+pip install --upgrade pip
+pip cache purge
+pip install -r documents/requirements.txt --no-cache-dir
+```
+
+### API 金鑰問題
+
+- 確認 `.env` 文件格式正確且位於專案根目錄
+- Pinecone 金鑰格式：`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
+- OpenAI 金鑰格式：`sk-...`
+- 若啟動時出現「索引維度與 Embedding 維度不符」，代表 `PINECONE_INDEX_NAME` 指向了用其他模型建立的索引
+
+### Pinecone 連線問題
+
+- 確認網路可連接 Pinecone 服務：https://status.pinecone.io/
+- 首次啟動會自動建立索引（需約 10 秒）
+
+### PDF 解析問題
+
+- 確認 PDF 未設定密碼保護
+- 純圖片掃描的 PDF 無法提取文字（需 OCR）
+- 系統會自動從 pdfplumber 降級至 PyPDF2
+
+### 端口佔用
+
+```bash
+netstat -ano | findstr :5001
+taskkill /F /PID <PID>
+```
+
+### 掃描結果 JSON 解析失敗
+
+系統已內建多層防呆機制自動修正 LLM 輸出格式。若仍失敗，`debug_raw_response` 欄位會回傳原始輸出供除錯。
+
+---
+
+## 開發指南
+
+### 新增法規文件
+
+1. 將新法規文件放入 `regulations/` 資料夾
+2. 透過 `/upload` API 或前端介面上傳至 Pinecone
+
+### 新增 API 端點
+
+1. 在 `routes.py` 的 Blueprint 中新增路由函數
+2. 如需新 RAG 功能，在 `rag_system.py` 的 `LangChainRAGSystem` 類中新增方法
+3. 在 `frontend.html` 新增對應介面
+
+### 新增支援的文件格式
+
+在 `rag_system.py` 的 `process_file()` 方法中新增處理邏輯，並在 `config.py` 的 `ALLOWED_EXTENSIONS` 中新增副檔名。
+
+---
+
+## 版本歷史
+
+### v1.2.0（當前版本）
+
+- ✅ 新增金管會裁罰案件自動匯入 `module/fsc_crawler.py`（約 500 筆裁處書，增量更新、固定向量 ID 不重複寫入、自動清除舊切塊）
+- ✅ Windows 工作排程器每日 08:00 自動同步（`fsc_sync.bat`）
+- ✅ 嵌入模型改為 OpenAI text-embedding-3-small (1536 維)，解除 Gemini 免費層級每日 1,000 次上限
+- ✅ 新增索引搬移工具 `module/migrate_index.py`
+- ✅ 問答提示詞區分裁罰「總額」與「分項」金額，檢索切塊數 3 → 5
+
+### v1.1.0
+
+- ✅ 模組化重構：`config.py`、`rag_system.py`、`routes.py`、`app.py`
+- ✅ 嵌入模型升級至 Google Gemini Embedding (3072 維)（v1.2.0 已改為 OpenAI）
+- ✅ 新增行銷文宣合規掃描 `/scan`（含 RAG 法規檢索 + 結構化風險回報）
+- ✅ 新增文件提取與法規比對 `/extract-text`
+- ✅ 新增多層 JSON 防呆清理機制
+- ✅ Flask Blueprint 架構
+
+### v1.0.0
+
+- ✅ 基礎 LangChain RAG 系統
+- ✅ PDF / TXT 文件上傳與問答
+- ✅ Pinecone 向量資料庫整合
+- ✅ Web 前端介面
+
+### 規劃中
+
+- 🔄 批量文宣掃描
+- 🔄 審查歷史記錄與匯出
+- 🔄 更多法規文件支援（公會函令）
+- 🔄 DOCX 文件格式支援
+
+---
+
+## 致謝
+
+- [LangChain](https://github.com/langchain-ai/langchain) — RAG 框架
+- [Pinecone](https://www.pinecone.io/) — 向量資料庫
+- [Google Generative AI](https://ai.google.dev/) — LLM 與嵌入模型
+- [Flask](https://flask.palletsprojects.com/) — Web 框架
